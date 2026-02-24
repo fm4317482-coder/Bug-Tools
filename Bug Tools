@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG TOOLS — OP</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --red: #ff0033;
+    --orange: #ff6a00;
+    --yellow: #ffe600;
+    --green: #00ff88;
+    --cyan: #00f0ff;
+    --bg: #070a10;
+    --panel: #0d1220;
+    --border: #1a2540;
+    --glow-r: 0 0 12px #ff0033, 0 0 30px #ff003355;
+    --glow-g: 0 0 12px #00ff88, 0 0 30px #00ff8855;
+    --glow-c: 0 0 12px #00f0ff, 0 0 30px #00f0ff55;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 2px,
+      rgba(0,240,255,0.03) 2px,
+      rgba(0,240,255,0.03) 4px
+    );
+    pointer-events:none;
+    z-index:9999;
+  }
+
+  /* Grid bg */
+  body::after {
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(rgba(0,240,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,240,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .wrapper {
+    position:relative;
+    z-index:10;
+    width:340px;
+  }
+
+  /* Header */
+  .header {
+    text-align:center;
+    margin-bottom:20px;
+  }
+
+  .header .badge {
+    display:inline-block;
+    background: linear-gradient(90deg, #ff0033, #ff6a00);
+    color:#fff;
+    font-family:'Orbitron', sans-serif;
+    font-size:9px;
+    letter-spacing:4px;
+    padding:3px 12px;
+    clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+    margin-bottom:8px;
+  }
+
+  .header h1 {
+    font-family:'Orbitron', sans-serif;
+    font-size:28px;
+    font-weight:900;
+    background: linear-gradient(90deg, #ff0033 0%, #ff6a00 40%, #ffe600 100%);
+    -webkit-background-clip:text;
+    -webkit-text-fill-color:transparent;
+    background-clip:text;
+    text-shadow: none;
+    letter-spacing:4px;
+    filter: drop-shadow(0 0 10px #ff003388);
+  }
+
+  .header .sub {
+    font-size:10px;
+    color:#3a4a6a;
+    letter-spacing:3px;
+    margin-top:4px;
+  }
+
+  /* Main panel */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius:4px;
+    overflow:hidden;
+    position:relative;
+    box-shadow: 0 0 40px rgba(0,0,0,0.8), inset 0 0 60px rgba(0,240,255,0.02);
+  }
+
+  /* Corner decorations */
+  .panel::before, .panel::after {
+    content:'';
+    position:absolute;
+    width:20px; height:20px;
+    border-color: var(--cyan);
+    border-style:solid;
+    z-index:2;
+  }
+  .panel::before { top:0; left:0; border-width:2px 0 0 2px; box-shadow: -3px -3px 8px var(--cyan); }
+  .panel::after  { bottom:0; right:0; border-width:0 2px 2px 0; box-shadow: 3px 3px 8px var(--cyan); }
+
+  .panel-inner { padding:20px; }
+
+  /* Section label */
+  .section-label {
+    font-size:9px;
+    letter-spacing:3px;
+    color:#3a5080;
+    border-bottom:1px solid #1a2540;
+    padding-bottom:6px;
+    margin-bottom:14px;
+  }
+
+  /* GRAB TOOLS */
+  .grab-section { margin-bottom:22px; }
+
+  .grab-btn {
+    width:100%;
+    padding:14px 20px;
+    background: linear-gradient(135deg, #0a1828, #0d1f35);
+    border:1px solid #1a3050;
+    border-radius:3px;
+    color:#aac8e8;
+    font-family:'Share Tech Mono', monospace;
+    font-size:13px;
+    letter-spacing:2px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    transition: all .2s;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .grab-btn::before {
+    content:'';
+    position:absolute;
+    top:0; left:-100%;
+    width:60%; height:100%;
+    background: linear-gradient(90deg, transparent, rgba(0,240,255,0.06), transparent);
+    transition: left .4s;
+  }
+
+  .grab-btn:hover::before { left:150%; }
+  .grab-btn:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+    box-shadow: var(--glow-c);
+  }
+
+  .grab-btn .icon {
+    font-size:18px;
+    filter: drop-shadow(0 0 4px var(--cyan));
+  }
+
+  .grab-btn .label { flex:1; text-align:left; margin-left:12px; }
+
+  /* Toggle switch */
+  .toggle-row {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:12px 16px;
+    background:#0a1020;
+    border:1px solid #151e30;
+    border-radius:3px;
+    margin-bottom:8px;
+    transition: border-color .2s, background .2s;
+  }
+
+  .toggle-row:hover { border-color:#2a3a5a; }
+  .toggle-row.active { background:#0a1828; }
+
+  .toggle-info { display:flex; align-items:center; gap:10px; }
+
+  .toggle-dot {
+    width:6px; height:6px; border-radius:50%;
+    background:#1e2a40;
+    transition: background .3s, box-shadow .3s;
+  }
+
+  .toggle-row.active .toggle-dot {
+    background: var(--green);
+    box-shadow: var(--glow-g);
+  }
+
+  .toggle-row.active-red .toggle-dot {
+    background: var(--red);
+    box-shadow: var(--glow-r);
+  }
+
+  .toggle-label {
+    font-size:12px;
+    letter-spacing:1.5px;
+    color:#556688;
+    transition: color .2s;
+  }
+
+  .toggle-row.active .toggle-label { color: #aad8bb; }
+  .toggle-row.active-red .toggle-label { color: #e88888; }
+
+  /* The switch */
+  .switch {
+    position:relative;
+    width:44px; height:22px;
+    cursor:pointer;
+  }
+
+  .switch input { display:none; }
+
+  .switch .track {
+    position:absolute;
+    inset:0;
+    background:#0f1825;
+    border:1px solid #1e2a40;
+    border-radius:11px;
+    transition: all .3s;
+  }
+
+  .switch .thumb {
+    position:absolute;
+    top:3px; left:3px;
+    width:14px; height:14px;
+    background:#2a3a55;
+    border-radius:50%;
+    transition: all .3s;
+    box-shadow: 0 0 4px rgba(0,0,0,0.5);
+  }
+
+  .switch.on .track {
+    background:#0a2018;
+    border-color: var(--green);
+    box-shadow: var(--glow-g);
+  }
+
+  .switch.on .thumb {
+    left:25px;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  .switch.on-red .track {
+    background:#200a0a;
+    border-color: var(--red);
+    box-shadow: var(--glow-r);
+  }
+
+  .switch.on-red .thumb {
+    left:25px;
+    background: var(--red);
+    box-shadow: 0 0 8px var(--red);
+  }
+
+  /* Drop tools button */
+  .drop-btn {
+    width:100%;
+    padding:13px 20px;
+    background: linear-gradient(135deg, #18080a, #240c10);
+    border:1px solid #3a1520;
+    border-radius:3px;
+    color:#cc6666;
+    font-family:'Share Tech Mono', monospace;
+    font-size:13px;
+    letter-spacing:2px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    transition: all .2s;
+    position:relative;
+    overflow:hidden;
+    margin-bottom:22px;
+  }
+
+  .drop-btn:hover {
+    border-color: var(--red);
+    color: #ff6666;
+    box-shadow: var(--glow-r);
+  }
+
+  .drop-btn:active {
+    transform: scale(0.98);
+  }
+
+  .drop-btn.dropped {
+    animation: dropFlash .4s ease;
+  }
+
+  @keyframes dropFlash {
+    0% { background: linear-gradient(135deg, #18080a, #240c10); }
+    40% { background: linear-gradient(135deg, #3a0808, #500f0f); box-shadow: 0 0 30px #ff003388; }
+    100% { background: linear-gradient(135deg, #18080a, #240c10); }
+  }
+
+  /* Status bar */
+  .statusbar {
+    margin-top:18px;
+    padding:10px 14px;
+    background:#050810;
+    border:1px solid #111825;
+    border-radius:3px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-size:10px;
+    color:#2a3a55;
+    letter-spacing:1.5px;
+  }
+
+  .status-dot {
+    width:5px; height:5px; border-radius:50%;
+    background: var(--green);
+    box-shadow: var(--glow-g);
+    animation: blink 1.5s infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity:1; }
+    50% { opacity:.3; }
+  }
+
+  /* Log output */
+  .log {
+    margin-top:12px;
+    background:#050810;
+    border:1px solid #0d1530;
+    border-radius:3px;
+    padding:10px 14px;
+    height:70px;
+    overflow:hidden;
+    position:relative;
+  }
+
+  .log::before {
+    content:'// LOG';
+    position:absolute; top:6px; right:10px;
+    font-size:9px; color:#1a2540; letter-spacing:2px;
+  }
+
+  .log-line {
+    font-size:10px;
+    color:#2a4a30;
+    letter-spacing:1px;
+    line-height:1.8;
+    animation: fadeIn .3s ease;
+  }
+
+  .log-line.warn { color:#6a4010; }
+  .log-line.error { color:#6a1020; }
+  .log-line.success { color:#1a5a35; }
+  .log-line.info { color:#103a5a; }
+
+  @keyframes fadeIn {
+    from { opacity:0; transform: translateX(-10px); }
+    to { opacity:1; transform: translateX(0); }
+  }
+
+  /* Divider */
+  .divider {
+    height:1px;
+    background: linear-gradient(90deg, transparent, #1a2540, transparent);
+    margin: 18px 0;
+  }
+
+  /* Tooltip badge */
+  .stat-badge {
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    background:#080d18;
+    border:1px solid #151e30;
+    border-radius:2px;
+    padding:2px 8px;
+    font-size:9px;
+    color:#2a3a55;
+    letter-spacing:2px;
+  }
+
+  .stat-badge.active { color: var(--cyan); border-color: #1a3a50; }
+</style>
+</head>
+<body>
+
+<div class="wrapper">
+  <div class="header">
+    <div class="badge">EXPLOIT TOOLS v3.0</div>
+    <h1>BUG TOOLS</h1>
+    <p class="sub">SYSTEM // OVERRIDE // ACTIVE</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-inner">
+
+      <!-- GRAB TOOLS -->
+      <div class="section-label">⟨ GRAB SYSTEM ⟩</div>
+      <div class="grab-section">
+        <button class="grab-btn" id="grabBtn" onclick="grabTools()">
+          <span class="icon">⚡</span>
+          <span class="label">GRAB TOOLS</span>
+          <span class="stat-badge" id="grabBadge">STANDBY</span>
+        </button>
+      </div>
+
+      <!-- AUTO GRAB TOGGLE -->
+      <div class="toggle-row" id="autoGrabRow" onclick="toggleSwitch('autoGrab', 'green')">
+        <div class="toggle-info">
+          <div class="toggle-dot"></div>
+          <span class="toggle-label">AUTO-GRAB ON/OFF</span>
+        </div>
+        <div class="switch" id="autoGrabSwitch">
+          <div class="track"></div>
+          <div class="thumb"></div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- DROP TOOLS -->
+      <div class="section-label">⟨ DROP SYSTEM ⟩</div>
+      <button class="drop-btn" id="dropBtn" onclick="dropTools()">
+        <span class="icon">💀</span>
+        <span class="label">DROP TOOLS</span>
+        <span class="stat-badge" id="dropBadge">READY</span>
+      </button>
+
+      <!-- AUTO DROP TOGGLE -->
+      <div class="toggle-row" id="autoDropRow" onclick="toggleSwitch('autoDrop', 'red')">
+        <div class="toggle-info">
+          <div class="toggle-dot"></div>
+          <span class="toggle-label">AUTO-DROP ON/OFF</span>
+        </div>
+        <div class="switch" id="autoDropSwitch">
+          <div class="track"></div>
+          <div class="thumb"></div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- AUTO SWING -->
+      <div class="section-label">⟨ SWING SYSTEM ⟩</div>
+      <div class="toggle-row" id="autoSwingRow" onclick="toggleSwitch('autoSwing', 'green')">
+        <div class="toggle-info">
+          <div class="toggle-dot"></div>
+          <span class="toggle-label">AUTO-SWING ON/OFF</span>
+        </div>
+        <div class="switch" id="autoSwingSwitch">
+          <div class="track"></div>
+          <div class="thumb"></div>
+        </div>
+      </div>
+
+      <!-- STATUS BAR -->
+      <div class="statusbar">
+        <div class="status-dot"></div>
+        <span id="statusText">SYSTEM IDLE — WAITING FOR INPUT</span>
+      </div>
+
+      <!-- LOG -->
+      <div class="log" id="logBox">
+        <div class="log-line info">[ SYS ] Bug Tools loaded — all systems nominal</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  const state = {
+    autoGrab: false,
+    autoDrop: false,
+    autoSwing: false,
+  };
+
+  const logs = [];
+
+  function addLog(msg, type='success') {
+    const box = document.getElementById('logBox');
+    const line = document.createElement('div');
+    line.className = `log-line ${type}`;
+    line.textContent = msg;
+    box.appendChild(line);
+    // Keep only last 3 lines
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function setStatus(msg) {
+    document.getElementById('statusText').textContent = msg;
+  }
+
+  function grabTools() {
+    const btn = document.getElementById('grabBtn');
+    const badge = document.getElementById('grabBadge');
+    badge.textContent = 'GRABBING...';
+    badge.classList.add('active');
+    btn.style.borderColor = 'var(--cyan)';
+    btn.style.color = 'var(--cyan)';
+    btn.style.boxShadow = 'var(--glow-c)';
+
+    addLog('[ GRAB ] Executing grab sequence...', 'info');
+    setStatus('GRAB TOOLS — EXECUTING SEQUENCE...');
+
+    setTimeout(() => {
+      badge.textContent = 'GRABBED ✓';
+      addLog('[ GRAB ] Tools grabbed successfully!', 'success');
+      setStatus('GRAB COMPLETE — TOOLS ACQUIRED');
+
+      setTimeout(() => {
+        badge.textContent = 'STANDBY';
+        badge.classList.remove('active');
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.style.boxShadow = '';
+        setStatus('SYSTEM IDLE — WAITING FOR INPUT');
+      }, 2000);
+    }, 1200);
+  }
+
+  function dropTools() {
+    const btn = document.getElementById('dropBtn');
+    const badge = document.getElementById('dropBadge');
+
+    btn.classList.add('dropped');
+    badge.textContent = 'DROPPING...';
+    badge.classList.add('active');
+
+    addLog('[ DROP ] Initiating drop sequence...', 'warn');
+    setStatus('DROP TOOLS — DROPPING ALL ITEMS...');
+
+    setTimeout(() => {
+      badge.textContent = 'DROPPED ✓';
+      addLog('[ DROP ] All tools dropped!', 'error');
+      setStatus('DROP COMPLETE — INVENTORY CLEARED');
+
+      setTimeout(() => {
+        btn.classList.remove('dropped');
+        badge.textContent = 'READY';
+        badge.classList.remove('active');
+        setStatus('SYSTEM IDLE — WAITING FOR INPUT');
+      }, 2000);
+    }, 1000);
+  }
+
+  function toggleSwitch(key, color) {
+    state[key] = !state[key];
+    const on = state[key];
+    const swEl = document.getElementById(key + 'Switch');
+    const rowEl = document.getElementById(key + 'Row');
+
+    if (on) {
+      swEl.classList.add(color === 'red' ? 'on-red' : 'on');
+      rowEl.classList.add(color === 'red' ? 'active-red' : 'active');
+    } else {
+      swEl.classList.remove('on', 'on-red');
+      rowEl.classList.remove('active', 'active-red');
+    }
+
+    const labels = {
+      autoGrab: 'AUTO-GRAB',
+      autoDrop: 'AUTO-DROP',
+      autoSwing: 'AUTO-SWING',
+    };
+
+    const label = labels[key];
+    const status = on ? 'ENABLED' : 'DISABLED';
+    const logType = on ? (color === 'red' ? 'error' : 'success') : 'warn';
+
+    addLog(`[ ${label} ] ${status}`, logType);
+    setStatus(`${label} — ${status}`);
+
+    // Count actives
+    const activeCount = Object.values(state).filter(Boolean).length;
+    if (activeCount === 0) {
+      setTimeout(() => setStatus('SYSTEM IDLE — WAITING FOR INPUT'), 1500);
+    }
+  }
+</script>
+</body>
+</html>
